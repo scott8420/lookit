@@ -997,6 +997,33 @@ int main() {
             const auto fake_cbz = (dir / "not_a_zip.cbz").string();
             { std::ofstream(fake_cbz) << "hello"; }
             check("kind: a .cbz that isn't a zip is Unknown", core::detect(fake_cbz) == K::Unknown);
+            // s015.2: CBR / CB7 / CBT -- the name says comic, the bytes say which box.
+            auto put = [&](const char* name, const std::string& bytes) {
+                const auto f = (dir / name).string();
+                std::ofstream(f, std::ios::binary) << bytes;
+                return f;
+            };
+            std::string tar(512, '\0');
+            tar.replace(0, 9, "page1.png");
+            tar.replace(257, 6, std::string("ustar\0", 6));
+            const std::string rar5("Rar!\x1a\x07\x01\x00 rest", 13), rar4("Rar!\x1a\x07\x00 rest", 12);
+            const std::string sevenz("7z\xbc\xaf\x27\x1c\x00\x04 rest", 13);
+            check("kind: .cbr by name; RAR 5 and RAR 4 bytes are a CBR",
+                  core::kind_from_name("x.CBR") == K::Cbr && core::detect(put("a.cbr", rar5)) == K::Cbr &&
+                  core::detect(put("b.cbr", rar4)) == K::Cbr);
+            check("kind: a .cb7 is 7-Zip, a .cbt is tar",
+                  core::detect(put("c.cb7", sevenz)) == K::Cb7 && core::detect(put("d.cbt", tar)) == K::Cbt);
+            check("kind: a .cbr that is really a ZIP is a CBZ (and the other way round)",
+                  core::detect(put("e.cbr", std::string("PK\x03\x04 rest", 9))) == K::Cbz &&
+                  core::detect(put("f.cbz", rar5)) == K::Cbr);
+            check("kind: a .cbr that isn't an archive is Unknown; a RAR not named as a comic is too",
+                  core::detect(put("g.cbr", "hello")) == K::Unknown && core::detect(put("h.rar", rar5)) == K::Unknown);
+            check("kind: a tar whose first name looks like a picture is still a CBT",
+                  [&] { std::string t = tar; t.replace(0, 2, "BM"); return core::detect(put("i.cbt", t)) == K::Cbt; }());
+            check("kind: every comic box is a comic, nothing else is",
+                  core::is_comic(K::Cbz) && core::is_comic(K::Cbr) && core::is_comic(K::Cb7) && core::is_comic(K::Cbt) &&
+                  !core::is_comic(K::Epub) && !core::is_comic(K::Image) &&
+                  std::string(core::kind_label(K::Cbr)) == "Comic (CBR)");
             check("kind: a missing file falls back to its name",
                   core::detect((dir / "missing.pdf").string()) == K::Pdf);
             std::filesystem::remove_all(dir);

@@ -671,6 +671,78 @@ trailer << /Root 1 0 R /Size 21 >>
             }
         }
 
+        // s015.2: CBR / CB7 / CBT -- the same three pictures and a note in a
+        // folder, boxed by the real tools (rar, 7z, tar); a box whose tool
+        // isn't installed is skipped and says so.
+        {
+            const fs::path c = dir / "boxes";
+            fs::create_directories(c / "Comic");
+            write(c / "Comic" / "page10.png", png_bytes(340, 400, 0, 0, 1));
+            write(c / "Comic" / "page2.png", png_bytes(320, 400, 0, 1, 0));
+            write(c / "Comic" / "page1.png", png_bytes(300, 400, 1, 0, 0));
+            write(c / "Comic" / "notes.txt", "hello");
+            auto have = [](const char* tool) {
+                return std::system(("command -v " + std::string(tool) + " >/dev/null 2>&1").c_str()) == 0;
+            };
+            auto run = [&](const std::string& cmd) {
+                return std::system(("cd '" + c.string() + "' && " + cmd + " >/dev/null 2>&1").c_str()) == 0;
+            };
+            auto check_box = [&](const std::string& label, const std::string& file, core::Kind want) {
+                std::string e;
+                auto doc = Document::open((c / file).string(), e);
+                bool ok = doc && doc->kind() == want && doc->count() == 3 && doc->size(0).w == 300 &&
+                          doc->size(1).w == 320 && doc->size(2).w == 340 && doc->size(0).h == 400;
+                if (ok) {
+                    const std::uint32_t want_px[3] = {0xff0000, 0x00ff00, 0x0000ff};
+                    for (int p = 0; p < 3; ++p) {
+                        auto* s = paint(*doc, p, 0.5);
+                        ok = ok && color(s, 50, 50) == want_px[p];
+                        cairo_surface_destroy(s);
+                    }
+                }
+                line(label + ": 3 pages, red / green / blue in name order", ok);
+                if (!ok && !e.empty()) std::cout << "books: " << e << "\n";
+            };
+            struct Box { const char* tool; const char* label; const char* file; const char* cmd; core::Kind kind; };
+            const Box boxes[] = {
+                {"tar", "CBT (tar)", "comic.cbt", "tar -cf comic.cbt Comic", core::Kind::Cbt},
+                {"tar", "CBT (tar.gz)", "comicgz.cbt", "tar -czf comicgz.cbt Comic", core::Kind::Cbt},
+                {"7z", "CB7", "comic.cb7", "7z a comic.cb7 Comic", core::Kind::Cb7},
+                {"rar", "CBR (RAR 5)", "comic5.cbr", "rar a -ma5 comic5.cbr Comic", core::Kind::Cbr},
+                {"rar", "CBR (RAR 4)", "comic4.cbr", "rar a -ma4 comic4.cbr Comic", core::Kind::Cbr},
+                {"rar", "CBR (RAR 5, solid)", "solid.cbr", "rar a -ma5 -s comic5s.cbr Comic && mv comic5s.cbr solid.cbr",
+                 core::Kind::Cbr},
+            };
+            for (const auto& b : boxes) {
+                if (!have(b.tool)) { std::cout << "books: " << b.label << " skipped -- " << b.tool << " isn't installed\n"; continue; }
+                if (!run(b.cmd)) {   // RAR 7 no longer writes RAR 4, for one
+                    std::cout << "books: " << b.label << " skipped -- this " << b.tool << " can't make one\n";
+                    continue;
+                }
+                check_box(b.label, b.file, b.kind);
+            }
+            // A .cbr that is really a ZIP (common in the wild) opens as a CBZ.
+            write(c / "zip.cbr", core::zip::make_stored({{"page2.png", png_bytes(320, 400, 0, 1, 0)},
+                                                         {"page1.png", png_bytes(300, 400, 1, 0, 0)},
+                                                         {"page10.png", png_bytes(340, 400, 0, 0, 1)}}));
+            check_box("A .cbr that is a ZIP", "zip.cbr", core::Kind::Cbz);
+            if (have("rar")) {
+                for (const char* how : {"-p", "-hp"}) {   // locked files; locked names too
+                    const std::string f = std::string("locked") + (how[1] == 'h' ? "h" : "") + ".cbr";
+                    run("rar a " + std::string(how) + "s3cret " + f + " Comic");
+                    std::string e;
+                    auto doc = Document::open((c / f).string(), e);
+                    // Locked names: libarchive can't even list it, and says "Encryption". Locked
+                    // pages under open names (RAR 5 -p): older libarchive (3.7.2) only manages
+                    // a damaged-block error there, so that case asks only for an honest refusal.
+                    const bool says = e.find("password") != std::string::npos;
+                    line(std::string("CBR locked (") + how + "): refused" + (how[1] == 'h' ? ", and says why" : ""),
+                         !doc && !e.empty() && (how[1] != 'h' || says));
+                    std::cout << "books:   (" << how << " says: " << e << ")\n";
+                }
+            }
+        }
+
         // EPUB: a cover, a short chapter, a long one that runs over pages.
         {
             std::string longp;

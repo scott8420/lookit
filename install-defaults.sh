@@ -43,7 +43,8 @@ usage() {
 Usage: ./install-defaults.sh [--hide-others] | --restore | --status | --help
 
   ./install-defaults.sh               make Lookit the default for every type it
-                                      opens (PDF, DjVu, CBZ, EPUB, pictures);
+                                      opens (PDF, DjVu, comics -- CBZ, CBR,
+                                      CB7, CBT -- EPUB, pictures);
                                       what you had is written down first
   ./install-defaults.sh --hide-others same, and also hide Papers / Evince /
                                       Loupe / Image Viewer from the app grid
@@ -229,7 +230,7 @@ while read -r t; do
     fi
     if gio mime "$t" "$DESKTOP" >/dev/null 2>&1; then n=$((n + 1)); else echo "  (couldn't set $t)"; fi
 done < <(types)
-echo "Lookit is now the default for $n file type(s): PDF, DjVu, CBZ, EPUB and pictures."
+echo "Lookit is now the default for $n file type(s): PDF, DjVu, comics (CBZ/CBR/CB7/CBT), EPUB and pictures."
 echo "What you had is written down in $RECORD."
 [ "$HIDE" = 1 ] && hide_others
 echo ""

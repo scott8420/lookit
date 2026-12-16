@@ -524,6 +524,9 @@ std::unique_ptr<Document> Document::open(const std::string& path, std::string& e
         case core::Kind::DjVu:  return books::open_djvu(path, error);   // s012 (Books.cpp)
         case core::Kind::Epub:  return books::open_epub(path, error);
         case core::Kind::Cbz:   return books::open_cbz(path, error);
+        case core::Kind::Cbr:
+        case core::Kind::Cb7:
+        case core::Kind::Cbt:   return books::open_comic_archive(path, k, error);   // s015.2
         default:
             error = "Lookit doesn't know what kind of file this is.";
             return nullptr;

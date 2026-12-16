@@ -17,9 +17,9 @@ recent files, drag-and-drop. Page tools, signatures and export (below).
 ./build/lookit_savecheck     # a saved signature lands where it was seen (headless)
 ```
 
-Deps (Fedora): `gtkmm4.0-devel spdlog-devel poppler-glib-devel qpdf-devel djvulibre-devel cmake gcc-c++`.
-Deps (Ubuntu/Debian): `libgtkmm-4.0-dev libspdlog-dev libpoppler-glib-dev libqpdf-dev libdjvulibre-dev cmake g++`.
-(s012 added djvulibre, for DjVu. `lookit_savecheck` also makes a DjVu with djvulibre's
+Deps (Fedora): `gtkmm4.0-devel spdlog-devel poppler-glib-devel qpdf-devel djvulibre-devel libarchive-devel cmake gcc-c++`.
+Deps (Ubuntu/Debian): `libgtkmm-4.0-dev libspdlog-dev libpoppler-glib-dev libqpdf-dev libdjvulibre-dev libarchive-dev cmake g++`.
+(s012 added djvulibre, for DjVu; s015.2 added libarchive, for CBR / CB7 / CBT comics. `lookit_savecheck` also makes a DjVu with djvulibre's
 tools -- `djvulibre` / `djvulibre-bin` -- and skips that part without them.)
 
 ## Page tools
@@ -69,8 +69,9 @@ and how many fields its form has.
 ## DjVu, comics and books
 
 DjVu files open like PDFs: pages, thumbnails, Book view, zoom, export, and
-Ctrl+F when the file has a text layer (scanned books often do). Comics (CBZ)
-open as their pictures, one per page, in name order ("page2" before
+Ctrl+F when the file has a text layer (scanned books often do). Comics (CBZ,
+and since s015.2 CBR, CB7 and CBT -- RAR, 7-Zip and tar, read with libarchive;
+a .cbr that is really a ZIP opens too) open as their pictures, one per page, in name order ("page2" before
 "page10"). EPUB books show their cover, then the chapters' text laid out on
 6 x 9 in pages (headings and paragraphs -- a look inside, not a reading app:
 no styles or pictures inside chapters yet); Ctrl+F finds words in them.
@@ -133,7 +134,7 @@ If the build stops with "Lookit needs ...", it names the package to install
 ## Default app
 
 ```
-./install-defaults.sh               # Lookit opens PDF, DjVu, CBZ, EPUB, pictures
+./install-defaults.sh               # Lookit opens PDF, DjVu, comics (CBZ/CBR/CB7/CBT), EPUB, pictures
 ./install-defaults.sh --hide-others # ...and hide Papers / Evince / Loupe /
                                     #   Image Viewer from the app grid
 ./install-defaults.sh --status      # which app opens each type now

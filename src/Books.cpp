@@ -7,6 +7,8 @@
 #include <gio/gio.h>
 #include <glibmm/bytes.h>
 #include <glibmm/error.h>
+#include <archive.h>
+#include <archive_entry.h>
 #include <libdjvu/ddjvuapi.h>
 #include <libdjvu/miniexp.h>
 #include <pango/pangocairo.h>
@@ -22,6 +24,12 @@
 //   CBZ   -- a ZIP of pictures (core/Zip + core/Book): sizes from the
 //            pictures' headers, each picture decoded when its page is drawn
 //            (a few kept).
+//   CBR, CB7, CBT (s015.2) -- RAR, 7-Zip and tar comics, read with
+//            libarchive. These boxes are often "solid" (one compressed stream
+//            for every file), so there is no cheap way to one page: the
+//            archive is read once, start to end, at open and each picture
+//            kept as its encoded bytes (about the file's size in memory, as
+//            a CBZ already is). Pages then work exactly like a CBZ's.
 //   EPUB  -- a ZIP of XHTML: the cover, then the chapters' text laid out by
 //            Pango into 6 x 9 in pages. A look inside, not a reading app.
 // All three are Documents like any other: the view, thumbnails, Book view,
@@ -273,10 +281,12 @@ private:
 // ── CBZ ─────────────────────────────────────────────────────────────────────
 class ComicDocument final : public Document {
 public:
-    struct Page { core::zip::Entry entry; int w = 0, h = 0; };
-    ComicDocument(std::string zip, std::vector<Page> pages, std::string path)
+    // A page is a ZIP entry (CBZ: unpacked when drawn) or, for the boxes
+    // libarchive reads (CBR / CB7 / CBT), the picture's bytes themselves.
+    struct Page { core::zip::Entry entry; std::string bytes; int w = 0, h = 0; };
+    ComicDocument(core::Kind kind, std::string zip, std::vector<Page> pages, std::string path)
         : m_zip(std::move(zip)), m_pages(std::move(pages)) {
-        m_kind = core::Kind::Cbz;
+        m_kind = kind;
         m_path = std::move(path);
     }
     int count() const override { return int(m_pages.size()); }
@@ -292,12 +302,17 @@ public:
 private:
     cairo_surface_t* picture(int i) const {
         if (auto* s = m_cache.get(i)) return s;
-        auto bytes = unpack(m_zip, m_pages.at(std::size_t(i)).entry);
-        cairo_surface_t* s = bytes ? decode(*bytes) : nullptr;
+        const auto& p = m_pages.at(std::size_t(i));
+        cairo_surface_t* s = nullptr;
+        if (m_zip.empty()) {
+            s = decode(p.bytes);
+        } else if (auto bytes = unpack(m_zip, p.entry)) {
+            s = decode(*bytes);
+        }
         if (s) m_cache.put(i, s);
         return s;
     }
-    std::string m_zip;
+    std::string m_zip;   // the whole CBZ; empty for the libarchive boxes
     std::vector<Page> m_pages;
     Pictures m_cache;
 };
@@ -479,7 +494,7 @@ std::unique_ptr<Document> open_cbz(const std::string& path, std::string& error) 
     if (es.empty()) { error = "Comic: Lookit can't read this archive (" + why + ")."; return nullptr; }
     std::vector<ComicDocument::Page> pages;
     for (int k : core::comic::pages(es)) {
-        ComicDocument::Page p{es[std::size_t(k)]};
+        ComicDocument::Page p{es[std::size_t(k)], {}};
         // The header gives the size; a deflated picture or an unknown kind is decoded.
         std::optional<std::pair<int, int>> sz;
         if (p.entry.method == 0)
@@ -500,7 +515,99 @@ std::unique_ptr<Document> open_cbz(const std::string& path, std::string& error) 
     }
     if (pages.empty()) { error = "Comic: there are no pictures in it."; return nullptr; }
     if (auto lg = log::get(log::Area::Io)) lg->info("comic: {} page(s)", pages.size());
-    return std::make_unique<ComicDocument>(std::move(zip), std::move(pages), path);
+    return std::make_unique<ComicDocument>(core::Kind::Cbz, std::move(zip), std::move(pages), path);
+}
+
+// CBR / CB7 / CBT: one pass through the archive with libarchive, keeping
+// the bytes of every file that may be a page; core::comic::pages then picks
+// and orders them exactly as for a CBZ.
+std::unique_ptr<Document> open_comic_archive(const std::string& path, core::Kind kind, std::string& error) {
+    const std::string box = kind == core::Kind::Cbr ? "CBR" : kind == core::Kind::Cb7 ? "CB7" : "CBT";
+    archive* a = archive_read_new();
+    archive_read_support_filter_all(a);    // a .cbt may be gzipped, and so on
+    archive_read_support_format_all(a);    // RAR 4, RAR 5, 7-Zip, tar (and ZIP)
+    if (archive_read_open_filename(a, path.c_str(), 1 << 16) != ARCHIVE_OK) {
+        const char* why = archive_error_string(a);
+        error = "Comic (" + box + "): Lookit can't read this archive (" + (why ? why : "unknown error") + ").";
+        archive_read_free(a);
+        return nullptr;
+    }
+    std::vector<core::zip::Entry> entries;   // what core::comic::pages sorts
+    std::vector<std::string> bytes;          // the same index: a picture's bytes, or empty
+    std::string trouble;                     // the first thing libarchive complained about
+    bool locked = false;
+    archive_entry* e = nullptr;
+    for (;;) {
+        const int r = archive_read_next_header(a, &e);
+        if (r == ARCHIVE_EOF) break;
+        if (r < ARCHIVE_WARN) {   // a damaged or locked header: nothing after it can be read
+            if (const char* why = archive_error_string(a); why && trouble.empty()) trouble = why;
+            if (archive_read_has_encrypted_entries(a) > 0) locked = true;
+            break;
+        }
+        core::zip::Entry z;
+        const char* name = archive_entry_pathname_utf8(e);
+        if (!name) name = archive_entry_pathname(e);
+        z.name = name ? name : "";
+        if (archive_entry_filetype(e) == AE_IFDIR && (z.name.empty() || z.name.back() != '/')) z.name += '/';
+        const la_int64_t sz = archive_entry_size(e);
+        z.size = sz > 0 && sz < 0xffffffffLL ? std::uint32_t(sz) : 0;
+        z.encrypted = archive_entry_is_encrypted(e);
+        locked = locked || z.encrypted;
+        std::string data;
+        const bool want = archive_entry_filetype(e) == AE_IFREG && !z.encrypted &&
+                          core::comic::is_picture_name(z.name);
+        if (want) {
+            if (sz > 0) data.reserve(std::size_t(sz));
+            char buf[1 << 16];
+            for (;;) {
+                const la_ssize_t n = archive_read_data(a, buf, sizeof buf);
+                if (n == 0) break;
+                if (n < 0) {   // this page is lost (an unsupported method, damage)
+                    if (const char* why = archive_error_string(a); why && trouble.empty()) trouble = why;
+                    data.clear();
+                    z.encrypted = true;   // keeps it out of the pages
+                    break;
+                }
+                data.append(buf, std::size_t(n));
+            }
+        }
+        entries.push_back(std::move(z));
+        bytes.push_back(std::move(data));
+    }
+    archive_read_free(a);
+
+    std::vector<ComicDocument::Page> pages;
+    for (int k : core::comic::pages(entries)) {
+        auto& b = bytes[std::size_t(k)];
+        auto sz = core::comic::image_size(b.substr(0, 65536));
+        if (!sz)
+            if (cairo_surface_t* s = decode(b)) {
+                sz = std::pair{cairo_image_surface_get_width(s), cairo_image_surface_get_height(s)};
+                cairo_surface_destroy(s);
+            }
+        if (!sz) continue;   // not a picture GDK can read: not a page
+        ComicDocument::Page p{entries[std::size_t(k)], std::move(b)};
+        p.w = sz->first;
+        p.h = sz->second;
+        pages.push_back(std::move(p));
+    }
+    // libarchive says "Encryption is not supported" for a RAR with locked names.
+    if (trouble.find("ncrypt") != std::string::npos || trouble.find("assword") != std::string::npos) locked = true;
+    if (pages.empty()) {
+        if (locked)
+            error = "Comic (" + box + "): it is password-protected, and Lookit doesn't open locked archives.";
+        else if (!trouble.empty())
+            error = "Comic (" + box + "): Lookit can't read this archive (" + trouble + ").";
+        else
+            error = "Comic: there are no pictures in it.";
+        return nullptr;
+    }
+    if (auto lg = log::get(log::Area::Io)) {
+        lg->info("comic ({}): {} page(s)", box, pages.size());
+        if (!trouble.empty()) lg->warn("comic ({}): some of it couldn't be read: {}", box, trouble);
+    }
+    return std::make_unique<ComicDocument>(kind, std::string(), std::move(pages), path);
 }
 
 std::unique_ptr<Document> open_epub(const std::string& path, std::string& error) {

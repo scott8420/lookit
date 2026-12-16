@@ -31,8 +31,9 @@ Usage: ./install.sh [--default | --uninstall | --help]
 
   ./install.sh              build, then install Lookit for this user (~/.local)
   ./install.sh --default    the same, then make Lookit the default app for
-                            PDF, DjVu, CBZ, EPUB and pictures (what you had is
-                            written down; ./install-defaults.sh --help)
+                            PDF, DjVu, comics (CBZ/CBR/CB7/CBT), EPUB and
+                            pictures (what you had is written down;
+                            ./install-defaults.sh --help)
   ./install.sh --uninstall  take it all out again (app, desktop entry, quick
                             look, tile) and put your previous defaults back;
                             your recents and signature stay in
@@ -57,7 +58,7 @@ Lookit is installed. How to use it:
                             Ctrl+S saves the values into the PDF
   A locked PDF              Lookit asks for its password; Pages menu ->
                             Password... adds, changes or removes one
-  DjVu, CBZ, EPUB           open like PDFs (read-only): pages, thumbnails,
+  DjVu, comics, EPUB        open like PDFs (read-only): pages, thumbnails,
                             Book view (Ctrl+B), find (Ctrl+F) where there's text
   Ctrl+Shift+A              markup: highlight, note, box, ellipse, line,
                             arrow, text

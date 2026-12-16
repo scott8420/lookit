@@ -35,6 +35,8 @@ lookit_need(GTKMM   gtkmm-4.0   gtkmm4.0-devel      libgtkmm-4.0-dev     "gtkmm 
 lookit_need(POPPLER poppler-glib poppler-glib-devel libpoppler-glib-dev  "poppler-glib (PDFs)")
 lookit_need(QPDF    libqpdf     qpdf-devel          libqpdf-dev          "qpdf (saving edited PDFs)")
 lookit_need(DJVU    ddjvuapi    djvulibre-devel     libdjvulibre-dev     "djvulibre (DjVu books)")
+# s015.2: CBR / CB7 / CBT comics (RAR, 7-Zip, tar).
+lookit_need(ARCHIVE libarchive  libarchive-devel    libarchive-dev       "libarchive (CBR, CB7 and CBT comics)")
 find_package(spdlog QUIET)
 if(NOT spdlog_FOUND)
     message(FATAL_ERROR "\nLookit needs spdlog (logging) and it is not installed.\n"
@@ -157,9 +159,9 @@ add_executable(lookit
     src/Registry.cpp
     src/Log.cpp
 )
-target_include_directories(lookit PRIVATE include ${GTKMM_INCLUDE_DIRS} ${POPPLER_INCLUDE_DIRS} ${DJVU_INCLUDE_DIRS} ${QPDF_INCLUDE_DIRS})
-target_link_libraries(lookit     PRIVATE ${GTKMM_LIBRARIES} ${POPPLER_LIBRARIES} ${DJVU_LIBRARIES} ${QPDF_LIBRARIES} lookit_core spdlog::spdlog Threads::Threads)
-target_link_directories(lookit   PRIVATE ${GTKMM_LIBRARY_DIRS} ${POPPLER_LIBRARY_DIRS} ${DJVU_LIBRARY_DIRS} ${QPDF_LIBRARY_DIRS})
+target_include_directories(lookit PRIVATE include ${GTKMM_INCLUDE_DIRS} ${POPPLER_INCLUDE_DIRS} ${DJVU_INCLUDE_DIRS} ${ARCHIVE_INCLUDE_DIRS} ${QPDF_INCLUDE_DIRS})
+target_link_libraries(lookit     PRIVATE ${GTKMM_LIBRARIES} ${POPPLER_LIBRARIES} ${DJVU_LIBRARIES} ${ARCHIVE_LIBRARIES} ${QPDF_LIBRARIES} lookit_core spdlog::spdlog Threads::Threads)
+target_link_directories(lookit   PRIVATE ${GTKMM_LIBRARY_DIRS} ${POPPLER_LIBRARY_DIRS} ${DJVU_LIBRARY_DIRS} ${ARCHIVE_LIBRARY_DIRS} ${QPDF_LIBRARY_DIRS})
 target_compile_options(lookit    PRIVATE ${GTKMM_CFLAGS_OTHER})
 
 # ── lookit-peek -- the spacebar quick look for Files (s005) ─────────────────────
@@ -174,9 +176,9 @@ add_executable(lookit-peek
     src/DocView.cpp
     src/Log.cpp
 )
-target_include_directories(lookit-peek PRIVATE include ${GTKMM_INCLUDE_DIRS} ${POPPLER_INCLUDE_DIRS} ${DJVU_INCLUDE_DIRS})
-target_link_libraries(lookit-peek     PRIVATE ${GTKMM_LIBRARIES} ${POPPLER_LIBRARIES} ${DJVU_LIBRARIES} lookit_core spdlog::spdlog Threads::Threads)
-target_link_directories(lookit-peek   PRIVATE ${GTKMM_LIBRARY_DIRS} ${POPPLER_LIBRARY_DIRS} ${DJVU_LIBRARY_DIRS})
+target_include_directories(lookit-peek PRIVATE include ${GTKMM_INCLUDE_DIRS} ${POPPLER_INCLUDE_DIRS} ${DJVU_INCLUDE_DIRS} ${ARCHIVE_INCLUDE_DIRS})
+target_link_libraries(lookit-peek     PRIVATE ${GTKMM_LIBRARIES} ${POPPLER_LIBRARIES} ${DJVU_LIBRARIES} ${ARCHIVE_LIBRARIES} lookit_core spdlog::spdlog Threads::Threads)
+target_link_directories(lookit-peek   PRIVATE ${GTKMM_LIBRARY_DIRS} ${POPPLER_LIBRARY_DIRS} ${DJVU_LIBRARY_DIRS} ${ARCHIVE_LIBRARY_DIRS})
 target_compile_options(lookit-peek    PRIVATE ${GTKMM_CFLAGS_OTHER})
 
 # ── lookit_savecheck -- does a saved signature land where it was seen? (s008) ──
@@ -193,7 +195,7 @@ add_executable(lookit_savecheck
     src/Save.cpp
     src/Log.cpp
 )
-target_include_directories(lookit_savecheck PRIVATE include ${GTKMM_INCLUDE_DIRS} ${POPPLER_INCLUDE_DIRS} ${DJVU_INCLUDE_DIRS} ${QPDF_INCLUDE_DIRS})
-target_link_libraries(lookit_savecheck     PRIVATE ${GTKMM_LIBRARIES} ${POPPLER_LIBRARIES} ${DJVU_LIBRARIES} ${QPDF_LIBRARIES} lookit_core spdlog::spdlog Threads::Threads)
-target_link_directories(lookit_savecheck   PRIVATE ${GTKMM_LIBRARY_DIRS} ${POPPLER_LIBRARY_DIRS} ${DJVU_LIBRARY_DIRS} ${QPDF_LIBRARY_DIRS})
+target_include_directories(lookit_savecheck PRIVATE include ${GTKMM_INCLUDE_DIRS} ${POPPLER_INCLUDE_DIRS} ${DJVU_INCLUDE_DIRS} ${ARCHIVE_INCLUDE_DIRS} ${QPDF_INCLUDE_DIRS})
+target_link_libraries(lookit_savecheck     PRIVATE ${GTKMM_LIBRARIES} ${POPPLER_LIBRARIES} ${DJVU_LIBRARIES} ${ARCHIVE_LIBRARIES} ${QPDF_LIBRARIES} lookit_core spdlog::spdlog Threads::Threads)
+target_link_directories(lookit_savecheck   PRIVATE ${GTKMM_LIBRARY_DIRS} ${POPPLER_LIBRARY_DIRS} ${DJVU_LIBRARY_DIRS} ${ARCHIVE_LIBRARY_DIRS} ${QPDF_LIBRARY_DIRS})
 target_compile_options(lookit_savecheck    PRIVATE ${GTKMM_CFLAGS_OTHER})
