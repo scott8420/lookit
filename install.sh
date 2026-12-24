@@ -16,20 +16,32 @@
 # Safe while Lookit runs: the binary is replaced, not overwritten; quit and
 # reopen Lookit to use the new one. A new tile needs a log out / in.
 #
+# ./install.sh --release  build an optimised copy in build-release/, install that
 # ./install.sh --uninstall  takes all of it out and gives your previous default
 # apps back. Recents stay (~/.local/share/lookit).
 # ─────────────────────────────────────────────────────────────────────────────
 set -e
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
+# --release (see above) may go anywhere on the line: note it, drop it from the
+# options the rest of this script reads.
+RELEASE=0
+BUILD_TREE=build
+rel_args=()
+for a in "$@"; do
+    if [ "$a" = --release ]; then RELEASE=1; BUILD_TREE=build-release; else rel_args+=("$a"); fi
+done
+set -- ${rel_args[@]+"${rel_args[@]}"}
+
 LIB="$HOME/.local/lib/lookit"
 BIN="$HOME/.local/bin"
 
 usage() {
     cat <<'HELP'
-Usage: ./install.sh [--default | --uninstall | --help]
+Usage: ./install.sh [--release] [--default | --uninstall | --help]
 
   ./install.sh              build, then install Lookit for this user (~/.local)
+  ./install.sh --release    the same with an optimised build (build-release/)
   ./install.sh --default    the same, then make Lookit the default app for
                             PDF, DjVu, comics (CBZ/CBR/CB7/CBT), EPUB and
                             pictures (what you had is written down;
@@ -100,16 +112,22 @@ if [ "${1:-}" = "--uninstall" ]; then
     exit 0
 fi
 
-./build.sh
-for f in build/lookit build/lookit-peek; do
+if [ "$RELEASE" = 1 ]; then
+    [ "${SKIP_DEPS:-0}" = 1 ] || ./build.sh --deps
+    cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release
+    cmake --build build-release --target lookit lookit-peek -j"$(nproc)"
+else
+    ./build.sh
+fi
+for f in $BUILD_TREE/lookit $BUILD_TREE/lookit-peek; do
     [ -f "$f" ] || { echo "Missing $f after the build." >&2; exit 1; }
 done
 
 mkdir -p "$LIB" "$BIN"
 # Copy beside, then rename: a running Lookit keeps its old file, nothing is
 # half-written ("Text file busy" never happens).
-install -m 755 build/lookit "$LIB/.lookit.new" && mv -f "$LIB/.lookit.new" "$LIB/lookit"
-install -m 755 build/lookit-peek "$LIB/.lookit-peek.new" && mv -f "$LIB/.lookit-peek.new" "$LIB/lookit-peek"
+install -m 755 $BUILD_TREE/lookit "$LIB/.lookit.new" && mv -f "$LIB/.lookit.new" "$LIB/lookit"
+install -m 755 $BUILD_TREE/lookit-peek "$LIB/.lookit-peek.new" && mv -f "$LIB/.lookit-peek.new" "$LIB/lookit-peek"
 ln -sfn "$LIB/lookit" "$BIN/lookit"
 echo "Installed: $LIB/lookit, linked from $BIN/lookit"
 case ":$PATH:" in *":$BIN:"*) ;; *) echo "Note: $BIN is not on your PATH -- the tile and app grid don't need it." ;; esac
